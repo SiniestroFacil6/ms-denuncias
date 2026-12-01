@@ -42,6 +42,7 @@ functions:
       DB_DRIVER: ${env:DB_DRIVER, 'org.h2.Driver'}
       DB_USERNAME: ${env:DB_USERNAME, 'sa'}
       DB_PASSWORD: ${env:DB_PASSWORD, ''}
+      JWT_SECRET: ${env:JWT_SECRET}
       SQS_COLA_URL: https://sqs.${aws:region}.amazonaws.com/${aws:accountId}/siniestrofacil-asignaciones-${sls:stage}
     events:
       - http:

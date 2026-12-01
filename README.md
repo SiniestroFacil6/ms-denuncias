@@ -112,7 +112,14 @@ Si la cola no responde, la denuncia igual queda registrada y el error se informa
 | `JWT_SECRET` | igual al de ms-usuarios | Validación de tokens |
 | `SQS_COLA_URL` | vacío | URL de la cola; vacío deshabilita la publicación |
 | `AWS_REGION` | `us-east-1` | Región de SQS |
+| `SHOW_SQL` | `false` | Muestra en el log las consultas SQL |
 | `SPRING_PROFILES_ACTIVE` | — | `aws` en Lambda |
+
+`.env.example` lista estas variables con valores de desarrollo. Para usarlo, se copia a `.env` y se completa `JWT_SECRET` con la misma clave de ms-usuarios. El archivo `.env` queda fuera del repositorio (`.gitignore`) y de la imagen (`.dockerignore`), así que las claves reales nunca se versionan.
+
+```bash
+cp .env.example .env
+```
 
 ## Ejecución local
 
@@ -130,8 +137,10 @@ Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL. Cubr
 
 ```bash
 docker build -t ms-denuncias .
-docker run -p 8081:8081 -e DB_HOST=host.docker.internal -e DB_PORT=3307 ms-denuncias
+docker run -p 8081:8081 --env-file .env ms-denuncias
 ```
+
+Con los valores de `.env.example`, el contenedor se conecta al MySQL publicado en el puerto 3307 del equipo (`host.docker.internal`).
 
 Imagen multi-etapa: compila con JDK 21, separa el jar en capas y ejecuta sobre JRE 21 Alpine con un usuario sin privilegios y `HEALTHCHECK` contra `/actuator/health`. El pipeline la publica en `ghcr.io/siniestrofacil6/ms-denuncias`.
 
@@ -156,6 +165,7 @@ También se puede ejecutar manualmente desde **Actions → Run workflow** despu�
 |---|---|---|
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Sí | Credenciales de AWS Academy (se renuevan en cada sesión del laboratorio) |
 | `DENUNCIAS_API_KEY` | Sí | API key del API Gateway de ms-denuncias (mínimo 20 caracteres) |
+| `JWT_SECRET` | Sí | Clave HS256 compartida con ms-usuarios para validar los tokens (mínimo 32 caracteres); se entrega a la Lambda como variable de entorno |
 | `DENUNCIAS_DB_PASSWORD` | No | Clave de Amazon RDS; sin ella la Lambda usa H2 en memoria |
 | `TALLERES_API_KEY` | No | Misma API key de ms-talleres; habilita la verificación de extremo a extremo |
 
@@ -164,7 +174,7 @@ También se puede ejecutar manualmente desde **Actions → Run workflow** despu�
 ```bash
 ./mvnw -B package -Plambda -DskipTests
 bash infra/aws/provisionar-sqs.sh dev
-DENUNCIAS_API_KEY=<api-key> npx serverless@3.38.0 deploy --stage dev
+DENUNCIAS_API_KEY=<api-key> JWT_SECRET=<clave-jwt> npx serverless@3.38.0 deploy --stage dev
 ```
 
 ## Pruebas con Postman

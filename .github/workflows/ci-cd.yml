@@ -151,6 +151,15 @@ jobs:
             exit 1
           fi
 
+      - name: Verificar secret JWT_SECRET
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+        run: |
+          if [ ${#JWT_SECRET} -lt 32 ]; then
+            echo "::error::Falta el secret JWT_SECRET o tiene menos de 32 caracteres (HS256 exige 256 bits)"
+            exit 1
+          fi
+
       - name: Configurar conexion a la base de datos (RDS o H2)
         env:
           DB_MODO: ${{ needs.provision-cloud.outputs.db_modo }}
@@ -187,6 +196,7 @@ jobs:
       - name: Desplegar a AWS Cloud (Serverless Framework)
         env:
           DENUNCIAS_API_KEY: ${{ secrets.DENUNCIAS_API_KEY }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
         run: npx --yes serverless@3.38.0 deploy --stage "$STAGE" --verbose
 
       - name: Obtener URL del API Gateway
