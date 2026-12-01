@@ -80,6 +80,22 @@ class DenunciaRepositoryTest {
     }
 
     @Test
+    void findByFolioDevuelveLaDenuncia() {
+        Denuncia guardada = entityManager.persistAndFlush(nuevaDenuncia("G7G7G7G7"));
+        entityManager.clear();
+
+        Optional<Denuncia> encontrada = denunciaRepository.findByFolio("G7G7G7G7");
+
+        assertTrue(encontrada.isPresent());
+        assertEquals(guardada.getId(), encontrada.get().getId());
+    }
+
+    @Test
+    void findByFolioInexistenteDevuelveVacio() {
+        assertTrue(denunciaRepository.findByFolio("ZZZZ9999").isEmpty());
+    }
+
+    @Test
     void elEstadoSeGuardaComoTexto() {
         Denuncia guardada = entityManager.persistAndFlush(nuevaDenuncia("C3C3C3C3"));
 

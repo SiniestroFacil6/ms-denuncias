@@ -139,6 +139,59 @@ class DenunciaServiceTest {
     }
 
     @Test
+    void obtenerPorFolioDevuelveLaDenuncia() {
+        when(denunciaRepository.findByFolio("A1B2C3D4")).thenReturn(Optional.of(denunciaMock));
+
+        DenunciaResponseDTO response = denunciaService.obtenerPorFolio("A1B2C3D4");
+
+        assertEquals(1L, response.getId());
+        assertEquals("A1B2C3D4", response.getFolio());
+    }
+
+    @Test
+    void obtenerPorFolioNormalizaAMayusculas() {
+        when(denunciaRepository.findByFolio("A1B2C3D4")).thenReturn(Optional.of(denunciaMock));
+
+        DenunciaResponseDTO response = denunciaService.obtenerPorFolio(" a1b2c3d4 ");
+
+        assertEquals("A1B2C3D4", response.getFolio());
+        verify(denunciaRepository).findByFolio("A1B2C3D4");
+    }
+
+    @Test
+    void obtenerPorFolioInexistenteLanza404() {
+        when(denunciaRepository.findByFolio("ZZZZ9999")).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> denunciaService.obtenerPorFolio("zzzz9999"));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("Denuncia no encontrada con folio: ZZZZ9999", ex.getReason());
+    }
+
+    @Test
+    void actualizarEstadoPorFolioCambiaElEstado() {
+        when(denunciaRepository.findByFolio("A1B2C3D4")).thenReturn(Optional.of(denunciaMock));
+        when(denunciaRepository.save(any(Denuncia.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DenunciaResponseDTO response = denunciaService.actualizarEstadoPorFolio("a1b2c3d4", EstadoDenuncia.RECHAZADA);
+
+        assertEquals(EstadoDenuncia.RECHAZADA, response.getEstado());
+        verify(denunciaRepository, times(1)).save(denunciaMock);
+    }
+
+    @Test
+    void actualizarEstadoPorFolioInexistenteLanza404() {
+        when(denunciaRepository.findByFolio("ZZZZ9999")).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> denunciaService.actualizarEstadoPorFolio("ZZZZ9999", EstadoDenuncia.ASIGNADA));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(denunciaRepository, never()).save(any(Denuncia.class));
+    }
+
+    @Test
     void eliminarDenunciaExistente() {
         when(denunciaRepository.findById(1L)).thenReturn(Optional.of(denunciaMock));
 
