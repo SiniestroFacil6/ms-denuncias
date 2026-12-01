@@ -9,6 +9,7 @@ target/
 Dockerfile
 .dockerignore
 infra/
+postman/
 serverless.yml
 .serverless/
 node_modules/
