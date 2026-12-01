@@ -1,0 +1,16 @@
+target/
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+*.log
+*.md
+Dockerfile
+.dockerignore
+infra/
+serverless.yml
+.serverless/
+node_modules/
+.env
+.env.*
