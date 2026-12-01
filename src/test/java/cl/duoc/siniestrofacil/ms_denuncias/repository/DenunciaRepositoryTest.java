@@ -3,18 +3,22 @@ package cl.duoc.siniestrofacil.ms_denuncias.repository;
 import cl.duoc.siniestrofacil.ms_denuncias.model.Denuncia;
 import cl.duoc.siniestrofacil.ms_denuncias.model.EstadoDenuncia;
 import cl.duoc.siniestrofacil.ms_denuncias.model.Fotografia;
-import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DataJpaTest
 class DenunciaRepositoryTest {
@@ -23,20 +27,21 @@ class DenunciaRepositoryTest {
     private DenunciaRepository denunciaRepository;
 
     @Autowired
-    private EntityManager entityManager;
+    private TestEntityManager entityManager;
 
-    private Denuncia nuevaDenuncia(String folio, String... urls) {
-        Denuncia denuncia = new Denuncia();
-        denuncia.setFolio(folio);
-        denuncia.setRutAsegurado("19123456-7");
-        denuncia.setPatenteVehiculo("ABCD12");
-        denuncia.setDescripcion("Choque por alcance");
-        denuncia.setComuna("Providencia");
-        denuncia.setEstado(EstadoDenuncia.PENDIENTE_ASIGNACION);
-        denuncia.setFechaRegistro(LocalDateTime.now());
+    private Denuncia nuevaDenuncia(String folio, String... urlsFotos) {
+        Denuncia denuncia = Denuncia.builder()
+                .folio(folio)
+                .rutAsegurado("19123456-7")
+                .patenteVehiculo("ABCD12")
+                .descripcion("Choque por alcance")
+                .comuna("Providencia")
+                .fechaRegistro(LocalDateTime.of(2026, 11, 30, 22, 0))
+                .estado(EstadoDenuncia.PENDIENTE_ASIGNACION)
+                .build();
 
         List<Fotografia> fotos = new ArrayList<>();
-        for (String url : urls) {
+        for (String url : urlsFotos) {
             Fotografia foto = new Fotografia();
             foto.setUrlImagen(url);
             foto.setDenuncia(denuncia);
@@ -46,39 +51,78 @@ class DenunciaRepositoryTest {
         return denuncia;
     }
 
-    private long contarFotografias() {
-        return entityManager.createQuery("select count(f) from Fotografia f", Long.class).getSingleResult();
-    }
-
     @Test
-    void guardaLaDenunciaConSusFotografiasEnCascada() {
-        Denuncia guardada = denunciaRepository.saveAndFlush(
-                nuevaDenuncia("FOLIO001", "https://ejemplo.cl/1.jpg", "https://ejemplo.cl/2.jpg"));
+    void guardarAsignaIdYPersisteLasFotografiasEnCascada() {
+        Denuncia guardada = denunciaRepository.save(nuevaDenuncia("A1B2C3D4", "http://foto.com/1.jpg", "http://foto.com/2.jpg"));
+        entityManager.flush();
         entityManager.clear();
 
-        Denuncia encontrada = denunciaRepository.findById(guardada.getId()).orElseThrow();
+        Optional<Denuncia> encontrada = denunciaRepository.findById(guardada.getId());
 
-        assertThat(encontrada.getFotografias()).hasSize(2);
-        assertThat(encontrada.getEstado()).isEqualTo(EstadoDenuncia.PENDIENTE_ASIGNACION);
-        assertThat(encontrada.getComuna()).isEqualTo("Providencia");
+        assertNotNull(guardada.getId());
+        assertTrue(encontrada.isPresent());
+        assertEquals("A1B2C3D4", encontrada.get().getFolio());
+        assertEquals(EstadoDenuncia.PENDIENTE_ASIGNACION, encontrada.get().getEstado());
+        assertEquals(2, encontrada.get().getFotografias().size());
     }
 
     @Test
-    void eliminarLaDenunciaEliminaSusFotografias() {
-        Denuncia guardada = denunciaRepository.saveAndFlush(nuevaDenuncia("FOLIO002", "https://ejemplo.cl/1.jpg"));
-        assertThat(contarFotografias()).isEqualTo(1);
+    void findAllDevuelveTodasLasDenuncias() {
+        denunciaRepository.save(nuevaDenuncia("AAAA1111"));
+        denunciaRepository.save(nuevaDenuncia("BBBB2222"));
 
-        denunciaRepository.delete(guardada);
-        denunciaRepository.flush();
-
-        assertThat(contarFotografias()).isZero();
+        assertEquals(2, denunciaRepository.findAll().size());
     }
 
     @Test
-    void noPermiteDosDenunciasConElMismoFolio() {
-        denunciaRepository.saveAndFlush(nuevaDenuncia("FOLIO003"));
+    void findByIdInexistenteDevuelveVacio() {
+        assertTrue(denunciaRepository.findById(999L).isEmpty());
+    }
 
-        assertThatThrownBy(() -> denunciaRepository.saveAndFlush(nuevaDenuncia("FOLIO003")))
-                .isInstanceOf(DataIntegrityViolationException.class);
+    @Test
+    void elEstadoSeGuardaComoTexto() {
+        Denuncia guardada = entityManager.persistAndFlush(nuevaDenuncia("C3C3C3C3"));
+
+        Object estado = entityManager.getEntityManager()
+                .createNativeQuery("SELECT estado FROM denuncias WHERE id = :id")
+                .setParameter("id", guardada.getId())
+                .getSingleResult();
+
+        assertEquals("PENDIENTE_ASIGNACION", estado);
+    }
+
+    @Test
+    void actualizarEstadoPersisteElCambio() {
+        Denuncia guardada = entityManager.persistAndFlush(nuevaDenuncia("D4D4D4D4"));
+        entityManager.clear();
+
+        Denuncia denuncia = denunciaRepository.findById(guardada.getId()).orElseThrow();
+        denuncia.setEstado(EstadoDenuncia.ASIGNADA);
+        denunciaRepository.saveAndFlush(denuncia);
+        entityManager.clear();
+
+        assertEquals(EstadoDenuncia.ASIGNADA, denunciaRepository.findById(guardada.getId()).orElseThrow().getEstado());
+    }
+
+    @Test
+    void eliminarDenunciaEliminaTambienSusFotografias() {
+        Denuncia guardada = entityManager.persistAndFlush(nuevaDenuncia("E5E5E5E5", "http://foto.com/1.jpg"));
+        Long idFoto = guardada.getFotografias().get(0).getId();
+        entityManager.clear();
+
+        denunciaRepository.delete(denunciaRepository.findById(guardada.getId()).orElseThrow());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertTrue(denunciaRepository.findById(guardada.getId()).isEmpty());
+        assertNull(entityManager.find(Fotografia.class, idFoto));
+    }
+
+    @Test
+    void elFolioDebeSerUnico() {
+        entityManager.persistAndFlush(nuevaDenuncia("F6F6F6F6"));
+
+        assertThrows(PersistenceException.class,
+                () -> entityManager.persistAndFlush(nuevaDenuncia("F6F6F6F6")));
     }
 }
