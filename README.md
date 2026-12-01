@@ -118,7 +118,7 @@ docker run -d --name mysql-denuncias -p 3307:3306 \
 java -jar target/ms-denuncias.jar
 ```
 
-Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL.
+Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL. Cubren el servicio, el publicador de eventos SQS, el controlador (códigos HTTP y formato de error) y el repositorio (cascada de fotografías y folio único).
 
 ## Docker
 

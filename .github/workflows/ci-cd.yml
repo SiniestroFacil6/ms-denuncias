@@ -40,6 +40,16 @@ jobs:
       - name: Ejecutar pruebas unitarias (JUnit)
         run: mvn -B test
 
+      - name: Publicar resumen de pruebas
+        if: always()
+        run: |
+          {
+            echo "### Pruebas JUnit"
+            echo '```'
+            grep -h "Tests run:" target/surefire-reports/*.txt 2>/dev/null || echo "Sin reportes"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Empaquetar aplicacion (.jar y .zip para Lambda)
         run: mvn -B package -Plambda -DskipTests
 
