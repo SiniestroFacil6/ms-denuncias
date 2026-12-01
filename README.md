@@ -2,7 +2,7 @@
 
 Microservicio del sistema **SiniestroFácil** encargado del registro y seguimiento de denuncias de siniestros automotrices. Genera un folio único por denuncia, gestiona su estado, almacena las fotografías asociadas (relación 1:N) y publica el evento `DENUNCIA_REGISTRADA` en Amazon SQS para que la función serverless `asignarTaller` de **ms-talleres** asigne un taller de forma asíncrona.
 
-**Versión:** 2.0.0
+**Versión:** 2.0.1
 
 ## Arquitectura
 
@@ -118,7 +118,7 @@ docker run -d --name mysql-denuncias -p 3307:3306 \
 java -jar target/ms-denuncias.jar
 ```
 
-Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL. Cubren el servicio, el publicador de eventos SQS, el controlador (códigos HTTP y formato de error) y el repositorio (cascada de fotografías y folio único).
+Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL. Cubren el servicio, el publicador de eventos SQS, el controlador (códigos HTTP y formato de error), el repositorio (cascada de fotografías y folio único) y una prueba de integración que registra, consulta, actualiza y elimina denuncias con la aplicación completa.
 
 ## Docker
 
@@ -140,7 +140,7 @@ El despliegue del sistema completo en Docker Compose y Docker Swarm (réplicas, 
 | 1. Integración continua | PR a `develop`/`main` y push a `main` | JUnit, empaquetado `.jar` + `.zip`, hadolint, build de la imagen, Trivy, publicación en GHCR (solo `main`) |
 | 2. Provisión cloud | push a `main` | Cola SQS + DLQ (`infra/aws/provisionar-sqs.sh`) y Amazon RDS opcional (`infra/aws/provisionar-rds.sh`) |
 | 3. Despliegue | push a `main` | Serverless Framework: Lambda + API Gateway REST con API key y plan de uso |
-| 4. Verificación | push a `main` | 403 sin API key, 200 con API key, registro de denuncia, flujo de extremo a extremo con ms-talleres y ráfaga de carga |
+| 4. Verificación | push a `main` | 403 sin API key, 200 con API key, registro y consulta de denuncia, flujo de extremo a extremo con ms-talleres y ráfaga de carga sin respuestas 5xx |
 
 También se puede ejecutar manualmente desde **Actions → Run workflow** después de renovar las credenciales.
 

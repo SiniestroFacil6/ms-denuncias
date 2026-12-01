@@ -254,7 +254,28 @@ jobs:
           test "$CODIGO" = "201"
           FOLIO=$(jq -r '.folio' denuncia.json)
           echo "folio=$FOLIO" >> "$GITHUB_OUTPUT"
+          echo "id=$(jq -r '.id' denuncia.json)" >> "$GITHUB_OUTPUT"
           echo "### Denuncia registrada en la nube: folio \`$FOLIO\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Consultar la denuncia registrada (200)
+        env:
+          ENDPOINT: ${{ needs.cd-deploy-aws.outputs.endpoint }}
+          DENUNCIAS_API_KEY: ${{ secrets.DENUNCIAS_API_KEY }}
+          ID: ${{ steps.registro.outputs.id }}
+          FOLIO: ${{ steps.registro.outputs.folio }}
+        run: |
+          CODIGO=$(curl -s -o detalle.json -w '%{http_code}' -H "x-api-key: $DENUNCIAS_API_KEY" \
+            "$ENDPOINT/api/v1/denuncias/$ID")
+          echo "GET /api/v1/denuncias/$ID -> HTTP $CODIGO"
+          cat detalle.json; echo
+          test "$CODIGO" = "200"
+          test "$(jq -r '.folio' detalle.json)" = "$FOLIO"
+          CODIGO=$(curl -s -o lista.json -w '%{http_code}' -H "x-api-key: $DENUNCIAS_API_KEY" \
+            "$ENDPOINT/api/v1/denuncias")
+          echo "GET /api/v1/denuncias -> HTTP $CODIGO"
+          test "$CODIGO" = "200"
+          echo "Denuncias registradas: $(jq length lista.json)"
+          jq -e --arg folio "$FOLIO" 'any(.[]; .folio == $folio)' lista.json > /dev/null
 
       - name: Flujo de extremo a extremo (ms-denuncias -> SQS -> Lambda asignarTaller -> ms-talleres)
         env:
@@ -294,5 +315,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if grep -Eq ' 5[0-9]{2}$' resultado.txt; then
-            echo "::warning::Hubo respuestas 5xx durante la rafaga (probablemente arranques en frio de Lambda)"
+            echo "::error::Hubo respuestas 5xx durante la rafaga. Revisar los logs de CloudWatch de ms-denuncias-$STAGE-api"
+            exit 1
           fi
