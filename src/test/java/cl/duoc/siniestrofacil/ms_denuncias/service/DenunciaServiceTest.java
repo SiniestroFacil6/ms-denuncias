@@ -3,6 +3,7 @@ package cl.duoc.siniestrofacil.ms_denuncias.service;
 import cl.duoc.siniestrofacil.ms_denuncias.dto.DenunciaRequestDTO;
 import cl.duoc.siniestrofacil.ms_denuncias.dto.DenunciaResponseDTO;
 import cl.duoc.siniestrofacil.ms_denuncias.model.Denuncia;
+import cl.duoc.siniestrofacil.ms_denuncias.model.EstadoDenuncia;
 import cl.duoc.siniestrofacil.ms_denuncias.model.Fotografia;
 import cl.duoc.siniestrofacil.ms_denuncias.repository.DenunciaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,14 +12,22 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class DenunciaServiceTest {
@@ -40,7 +49,7 @@ class DenunciaServiceTest {
         denunciaMock.setRutAsegurado("19123456-7");
         denunciaMock.setPatenteVehiculo("AB12CD");
         denunciaMock.setDescripcion("Choque leve");
-        denunciaMock.setEstado("PENDIENTE_ASIGNACION");
+        denunciaMock.setEstado(EstadoDenuncia.PENDIENTE_ASIGNACION);
         denunciaMock.setFechaRegistro(LocalDateTime.now());
 
         Fotografia foto = new Fotografia();
@@ -55,71 +64,89 @@ class DenunciaServiceTest {
     }
 
     @Test
-    void testRegistrarDenuncia() {
+    void registrarDenunciaGeneraFolioYEstadoInicial() {
         when(denunciaRepository.save(any(Denuncia.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         DenunciaResponseDTO response = denunciaService.registrarDenuncia(requestDTOMock);
 
         assertNotNull(response.getFolio());
+        assertEquals(8, response.getFolio().length());
         assertNotNull(response.getFechaRegistro());
-        assertEquals("PENDIENTE_ASIGNACION", response.getEstado());
+        assertEquals(EstadoDenuncia.PENDIENTE_ASIGNACION, response.getEstado());
         assertEquals("19123456-7", response.getRutAsegurado());
         assertEquals(1, response.getFotografiasUrls().size());
         verify(denunciaRepository, times(1)).save(any(Denuncia.class));
     }
 
     @Test
-    void testObtenerTodas() {
+    void obtenerTodasMapeaLasDenuncias() {
         when(denunciaRepository.findAll()).thenReturn(List.of(denunciaMock));
 
         List<DenunciaResponseDTO> lista = denunciaService.obtenerTodas();
 
         assertFalse(lista.isEmpty());
-        assertEquals(1, lista.size());
+        assertEquals(1L, lista.get(0).getId());
         assertEquals("A1B2C3D4", lista.get(0).getFolio());
-        verify(denunciaRepository, times(1)).findAll();
     }
 
     @Test
-    void testObtenerPorId() {
+    void obtenerPorIdDevuelveLaDenuncia() {
         when(denunciaRepository.findById(1L)).thenReturn(Optional.of(denunciaMock));
 
-        Optional<DenunciaResponseDTO> response = denunciaService.obtenerPorId(1L);
+        DenunciaResponseDTO response = denunciaService.obtenerPorId(1L);
 
-        assertTrue(response.isPresent());
-        assertEquals("A1B2C3D4", response.get().getFolio());
-        verify(denunciaRepository, times(1)).findById(1L);
+        assertEquals(1L, response.getId());
+        assertEquals("A1B2C3D4", response.getFolio());
     }
 
     @Test
-    void testActualizarEstado_Exito() {
+    void obtenerPorIdInexistenteLanza404() {
+        when(denunciaRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> denunciaService.obtenerPorId(99L));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+    }
+
+    @Test
+    void actualizarEstadoCambiaElEstado() {
         when(denunciaRepository.findById(1L)).thenReturn(Optional.of(denunciaMock));
         when(denunciaRepository.save(any(Denuncia.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        DenunciaResponseDTO response = denunciaService.actualizarEstado(1L, "EN_REVISION");
+        DenunciaResponseDTO response = denunciaService.actualizarEstado(1L, EstadoDenuncia.ASIGNADA);
 
-        assertEquals("EN_REVISION", response.getEstado());
+        assertEquals(EstadoDenuncia.ASIGNADA, response.getEstado());
         verify(denunciaRepository, times(1)).save(any(Denuncia.class));
     }
 
     @Test
-    void testActualizarEstado_Falla_NoEncontrado() {
+    void actualizarEstadoDeDenunciaInexistenteLanza404() {
         when(denunciaRepository.findById(1L)).thenReturn(Optional.empty());
 
-        Exception exception = assertThrows(RuntimeException.class, () -> {
-            denunciaService.actualizarEstado(1L, "EN_REVISION");
-        });
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> denunciaService.actualizarEstado(1L, EstadoDenuncia.ASIGNADA));
 
-        assertEquals("Denuncia no encontrada con ID: 1", exception.getMessage());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("Denuncia no encontrada con ID: 1", ex.getReason());
         verify(denunciaRepository, never()).save(any(Denuncia.class));
     }
 
     @Test
-    void testEliminarDenuncia() {
-        doNothing().when(denunciaRepository).deleteById(1L);
+    void eliminarDenunciaExistente() {
+        when(denunciaRepository.findById(1L)).thenReturn(Optional.of(denunciaMock));
 
         denunciaService.eliminarDenuncia(1L);
 
-        verify(denunciaRepository, times(1)).deleteById(1L);
+        verify(denunciaRepository, times(1)).delete(denunciaMock);
+    }
+
+    @Test
+    void eliminarDenunciaInexistenteLanza404() {
+        when(denunciaRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThrows(ResponseStatusException.class, () -> denunciaService.eliminarDenuncia(1L));
+
+        verify(denunciaRepository, never()).delete(any(Denuncia.class));
     }
 }
