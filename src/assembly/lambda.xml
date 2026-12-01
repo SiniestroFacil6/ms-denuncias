@@ -11,7 +11,8 @@
             <directory>${project.build.directory}/lib</directory>
             <outputDirectory>lib</outputDirectory>
             <excludes>
-                <exclude>tomcat-embed*</exclude>
+                <exclude>tomcat-embed-core*</exclude>
+                <exclude>tomcat-embed-websocket*</exclude>
                 <exclude>lombok*</exclude>
             </excludes>
         </fileSet>
