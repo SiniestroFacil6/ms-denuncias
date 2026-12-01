@@ -20,7 +20,7 @@ WORKDIR /app
 
 LABEL org.opencontainers.image.title="ms-denuncias" \
       org.opencontainers.image.description="SiniestroFacil - registro y seguimiento de denuncias" \
-      org.opencontainers.image.version="2.0.0" \
+      org.opencontainers.image.version="2.1.0" \
       org.opencontainers.image.source="https://github.com/SiniestroFacil6/ms-denuncias"
 
 RUN addgroup -S spring && adduser -S -G spring spring
