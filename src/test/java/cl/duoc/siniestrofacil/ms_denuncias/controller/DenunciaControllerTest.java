@@ -172,6 +172,58 @@ class DenunciaControllerTest {
     }
 
     @Test
+    void obtenerPorFolioResponde200() throws Exception {
+        when(denunciaService.obtenerPorFolio("A1B2C3D4")).thenReturn(respuesta);
+
+        mockMvc.perform(get(URL + "/folio/A1B2C3D4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.folio").value("A1B2C3D4"));
+    }
+
+    @Test
+    void obtenerPorFolioInexistenteResponde404() throws Exception {
+        when(denunciaService.obtenerPorFolio("ZZZZ9999"))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Denuncia no encontrada con folio: ZZZZ9999"));
+
+        mockMvc.perform(get(URL + "/folio/ZZZZ9999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.mensaje").value("Denuncia no encontrada con folio: ZZZZ9999"))
+                .andExpect(jsonPath("$.path").value(URL + "/folio/ZZZZ9999"));
+    }
+
+    @Test
+    void actualizarEstadoPorFolioResponde200() throws Exception {
+        respuesta.setEstado(EstadoDenuncia.ASIGNADA);
+        when(denunciaService.actualizarEstadoPorFolio("A1B2C3D4", EstadoDenuncia.ASIGNADA)).thenReturn(respuesta);
+
+        mockMvc.perform(put(URL + "/folio/A1B2C3D4/estado").param("nuevoEstado", "ASIGNADA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.folio").value("A1B2C3D4"))
+                .andExpect(jsonPath("$.estado").value("ASIGNADA"));
+    }
+
+    @Test
+    void actualizarEstadoPorFolioInexistenteResponde404() throws Exception {
+        when(denunciaService.actualizarEstadoPorFolio("ZZZZ9999", EstadoDenuncia.RECHAZADA))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Denuncia no encontrada con folio: ZZZZ9999"));
+
+        mockMvc.perform(put(URL + "/folio/ZZZZ9999/estado").param("nuevoEstado", "RECHAZADA"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void actualizarEstadoPorFolioConValorInexistenteResponde400() throws Exception {
+        mockMvc.perform(put(URL + "/folio/A1B2C3D4/estado").param("nuevoEstado", "EN_REVISION"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verify(denunciaService, never()).actualizarEstadoPorFolio(any(), any());
+    }
+
+    @Test
     void eliminarDenunciaResponde204() throws Exception {
         mockMvc.perform(delete(URL + "/1"))
                 .andExpect(status().isNoContent());
