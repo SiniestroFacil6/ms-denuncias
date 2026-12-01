@@ -290,7 +290,7 @@ jobs:
           fi
           for intento in 1 2 3 4 5 6 7 8 9; do
             sleep 10
-            RESPUESTA=$(curl -s -H "x-api-key: $TALLERES_API_KEY" "$TALLERES/api/v1/asignaciones?folioDenuncia=$FOLIO")
+            RESPUESTA=$(curl -s -H "x-api-key: $TALLERES_API_KEY" "$TALLERES/api/v2/asignaciones?folioDenuncia=$FOLIO")
             echo "Intento $intento -> $RESPUESTA"
             if echo "$RESPUESTA" | grep -q "$FOLIO"; then
               echo "### Flujo ms-denuncias -> SQS -> asignarTaller -> ms-talleres OK (folio $FOLIO)" >> "$GITHUB_STEP_SUMMARY"
