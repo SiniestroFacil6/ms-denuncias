@@ -2,8 +2,15 @@ package cl.duoc.siniestrofacil.ms_denuncias.controller;
 
 import cl.duoc.siniestrofacil.ms_denuncias.dto.DenunciaRequestDTO;
 import cl.duoc.siniestrofacil.ms_denuncias.dto.DenunciaResponseDTO;
+import cl.duoc.siniestrofacil.ms_denuncias.dto.ErrorResponse;
 import cl.duoc.siniestrofacil.ms_denuncias.model.EstadoDenuncia;
 import cl.duoc.siniestrofacil.ms_denuncias.service.DenunciaService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/denuncias")
+@RequestMapping("/api/v2/denuncias")
 public class DenunciaController {
 
     private final DenunciaService denunciaService;
@@ -50,6 +57,34 @@ public class DenunciaController {
     public ResponseEntity<DenunciaResponseDTO> actualizarEstado(@PathVariable Long id,
                                                                 @RequestParam EstadoDenuncia nuevoEstado) {
         return ResponseEntity.ok(denunciaService.actualizarEstado(id, nuevoEstado));
+    }
+
+    @GetMapping("/folio/{folio}")
+    @Operation(summary = "Consulta una denuncia por su folio")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Denuncia encontrada"),
+            @ApiResponse(responseCode = "404", description = "No existe una denuncia con ese folio",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ResponseEntity<DenunciaResponseDTO> obtenerPorFolio(
+            @Parameter(description = "Folio de la denuncia", example = "A1B2C3D4") @PathVariable String folio) {
+        return ResponseEntity.ok(denunciaService.obtenerPorFolio(folio));
+    }
+
+    @PutMapping("/folio/{folio}/estado")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    @Operation(summary = "Actualiza el estado de una denuncia identificada por su folio")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Estado actualizado"),
+            @ApiResponse(responseCode = "400", description = "Estado inexistente o sin informar",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "No existe una denuncia con ese folio",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ResponseEntity<DenunciaResponseDTO> actualizarEstadoPorFolio(
+            @Parameter(description = "Folio de la denuncia", example = "A1B2C3D4") @PathVariable String folio,
+            @Parameter(description = "Nuevo estado de la denuncia") @RequestParam EstadoDenuncia nuevoEstado) {
+        return ResponseEntity.ok(denunciaService.actualizarEstadoPorFolio(folio, nuevoEstado));
     }
 
     @DeleteMapping("/{id}")

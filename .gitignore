@@ -46,3 +46,6 @@ workspace.xml
 .vscode/
 # Serverless Framework
 .serverless/
+.env
+.env.*
+!.env.example

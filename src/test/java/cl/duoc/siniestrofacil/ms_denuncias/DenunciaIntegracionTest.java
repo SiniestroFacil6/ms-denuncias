@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class DenunciaIntegracionTest {
 
-    private static final String URL = "/api/v1/denuncias";
+    private static final String URL = "/api/v2/denuncias";
 
     @Autowired
     private MockMvc mockMvc;
@@ -81,6 +81,30 @@ class DenunciaIntegracionTest {
         mockMvc.perform(get(URL + "/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("ASIGNADA"));
+    }
+
+    @Test
+    void consultarYActualizarDenunciaRegistradaPorFolio() throws Exception {
+        long id = registrarDenuncia();
+        String folio = denunciaRepository.findById(id).orElseThrow().getFolio();
+
+        mockMvc.perform(get(URL + "/folio/" + folio.toLowerCase()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.folio").value(folio))
+                .andExpect(jsonPath("$.fotografiasUrls", hasSize(2)));
+
+        mockMvc.perform(put(URL + "/folio/" + folio + "/estado").param("nuevoEstado", "RECHAZADA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("RECHAZADA"))
+                .andExpect(jsonPath("$.fotografiasUrls", hasSize(2)));
+
+        mockMvc.perform(get(URL + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("RECHAZADA"));
+
+        mockMvc.perform(get(URL + "/folio/ZZZZ9999"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

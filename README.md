@@ -2,7 +2,7 @@
 
 Microservicio del sistema **SiniestroFácil** encargado del registro y seguimiento de denuncias de siniestros automotrices. Genera un folio único por denuncia, gestiona su estado, almacena las fotografías asociadas (relación 1:N) y publica el evento `DENUNCIA_REGISTRADA` en Amazon SQS para que la función serverless `asignarTaller` de **ms-talleres** asigne un taller de forma asíncrona.
 
-**Versión:** 2.0.1
+**Versión:** 2.1.0
 
 ## Arquitectura
 
@@ -45,7 +45,7 @@ Estados de una denuncia: `PENDIENTE_ASIGNACION`, `ASIGNADA`, `EN_REPARACION`, `R
 
 ## Endpoints
 
-Base: `/api/v1/denuncias`
+Base: `/api/v2/denuncias`
 
 | Método | Ruta | Rol (local) | Respuesta |
 |---|---|---|---|
@@ -53,9 +53,15 @@ Base: `/api/v1/denuncias`
 | `GET` | `/` | autenticado | `200` |
 | `GET` | `/{id}` | autenticado | `200` / `404` |
 | `PUT` | `/{id}/estado?nuevoEstado=ASIGNADA` | `ADMIN` | `200` / `400` / `404` |
+| `GET` | `/folio/{folio}` | autenticado | `200` / `404` |
+| `PUT` | `/folio/{folio}/estado?nuevoEstado=RECHAZADA` | `ADMIN` | `200` / `400` / `404` |
 | `DELETE` | `/{id}` | `ADMIN` | `204` / `404` |
 | `GET` | `/actuator/health` | público | `200` |
 | `GET` | `/swagger-ui.html` | público | documentación OpenAPI |
+
+El `folio` es el identificador que comparten los servicios (viaja en el mensaje `DENUNCIA_REGISTRADA`); el `id` es interno de la base de datos. Los endpoints por folio permiten que la Lambda `asignarTaller` marque la denuncia como `ASIGNADA` o `RECHAZADA` según la vigencia de la póliza. El folio no distingue mayúsculas de minúsculas.
+
+Desde la versión 2.1.0 la base de la API es `/api/v2/denuncias` (antes `/api/v1/denuncias`).
 
 Ejemplo de registro:
 
@@ -77,7 +83,7 @@ Los errores responden con un formato uniforme:
   "status": 404,
   "error": "Not Found",
   "mensaje": "Denuncia no encontrada con ID: 99",
-  "path": "/api/v1/denuncias/99"
+  "path": "/api/v2/denuncias/99"
 }
 ```
 
@@ -106,7 +112,14 @@ Si la cola no responde, la denuncia igual queda registrada y el error se informa
 | `JWT_SECRET` | igual al de ms-usuarios | Validación de tokens |
 | `SQS_COLA_URL` | vacío | URL de la cola; vacío deshabilita la publicación |
 | `AWS_REGION` | `us-east-1` | Región de SQS |
+| `SHOW_SQL` | `false` | Muestra en el log las consultas SQL |
 | `SPRING_PROFILES_ACTIVE` | — | `aws` en Lambda |
+
+`.env.example` lista estas variables con valores de desarrollo. Para usarlo, se copia a `.env` y se completa `JWT_SECRET` con la misma clave de ms-usuarios. El archivo `.env` queda fuera del repositorio (`.gitignore`) y de la imagen (`.dockerignore`), así que las claves reales nunca se versionan.
+
+```bash
+cp .env.example .env
+```
 
 ## Ejecución local
 
@@ -124,8 +137,10 @@ Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL. Cubr
 
 ```bash
 docker build -t ms-denuncias .
-docker run -p 8081:8081 -e DB_HOST=host.docker.internal -e DB_PORT=3307 ms-denuncias
+docker run -p 8081:8081 --env-file .env ms-denuncias
 ```
+
+Con los valores de `.env.example`, el contenedor se conecta al MySQL publicado en el puerto 3307 del equipo (`host.docker.internal`).
 
 Imagen multi-etapa: compila con JDK 21, separa el jar en capas y ejecuta sobre JRE 21 Alpine con un usuario sin privilegios y `HEALTHCHECK` contra `/actuator/health`. El pipeline la publica en `ghcr.io/siniestrofacil6/ms-denuncias`.
 
@@ -150,6 +165,7 @@ También se puede ejecutar manualmente desde **Actions → Run workflow** despu�
 |---|---|---|
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Sí | Credenciales de AWS Academy (se renuevan en cada sesión del laboratorio) |
 | `DENUNCIAS_API_KEY` | Sí | API key del API Gateway de ms-denuncias (mínimo 20 caracteres) |
+| `JWT_SECRET` | Sí | Clave HS256 compartida con ms-usuarios para validar los tokens (mínimo 32 caracteres); se entrega a la Lambda como variable de entorno |
 | `DENUNCIAS_DB_PASSWORD` | No | Clave de Amazon RDS; sin ella la Lambda usa H2 en memoria |
 | `TALLERES_API_KEY` | No | Misma API key de ms-talleres; habilita la verificación de extremo a extremo |
 
@@ -158,7 +174,7 @@ También se puede ejecutar manualmente desde **Actions → Run workflow** despu�
 ```bash
 ./mvnw -B package -Plambda -DskipTests
 bash infra/aws/provisionar-sqs.sh dev
-DENUNCIAS_API_KEY=<api-key> npx serverless@3.38.0 deploy --stage dev
+DENUNCIAS_API_KEY=<api-key> JWT_SECRET=<clave-jwt> npx serverless@3.38.0 deploy --stage dev
 ```
 
 ## Pruebas con Postman
@@ -171,7 +187,7 @@ En `postman/` están la colección `ms-denuncias.postman_collection.json` y tres
 | `swarm` | `http://localhost:8000` (API Gateway nginx) | Igual que local |
 | `aws` | URL que entrega el pipeline | Completar `apiKey`; se envía como `x-api-key` |
 
-La colección registra una denuncia y reutiliza su `id` en las siguientes peticiones, e incluye los casos de error controlados (400, 401/403, 404).
+La colección registra una denuncia y reutiliza su `id` y su `folio` en las siguientes peticiones, e incluye los casos de error controlados (400, 401/403, 404).
 
 ## Flujo de ramas y versiones
 

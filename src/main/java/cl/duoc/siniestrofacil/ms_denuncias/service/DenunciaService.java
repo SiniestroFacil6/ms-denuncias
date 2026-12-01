@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -73,6 +74,18 @@ public class DenunciaService {
         return mapToDTO(denunciaRepository.save(denuncia));
     }
 
+    @Transactional(readOnly = true)
+    public DenunciaResponseDTO obtenerPorFolio(String folio) {
+        return mapToDTO(buscarDenunciaPorFolio(folio));
+    }
+
+    @Transactional
+    public DenunciaResponseDTO actualizarEstadoPorFolio(String folio, EstadoDenuncia nuevoEstado) {
+        Denuncia denuncia = buscarDenunciaPorFolio(folio);
+        denuncia.setEstado(nuevoEstado);
+        return mapToDTO(denunciaRepository.save(denuncia));
+    }
+
     @Transactional
     public void eliminarDenuncia(Long id) {
         denunciaRepository.delete(buscarDenuncia(id));
@@ -82,6 +95,13 @@ public class DenunciaService {
         return denunciaRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Denuncia no encontrada con ID: " + id));
+    }
+
+    private Denuncia buscarDenunciaPorFolio(String folio) {
+        String folioNormalizado = folio.trim().toUpperCase(Locale.ROOT);
+        return denunciaRepository.findByFolio(folioNormalizado)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Denuncia no encontrada con folio: " + folioNormalizado));
     }
 
     private DenunciaResponseDTO mapToDTO(Denuncia denuncia) {
