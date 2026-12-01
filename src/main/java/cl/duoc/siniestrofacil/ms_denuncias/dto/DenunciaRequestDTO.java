@@ -15,5 +15,7 @@ public class DenunciaRequestDTO {
     @NotBlank
     private String descripcion;
 
+    private String comuna;
+
     private List<String> fotografiasUrls;
 }

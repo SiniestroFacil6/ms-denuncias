@@ -33,6 +33,9 @@ public class Denuncia {
     @Column(nullable = false, length = 1000)
     private String descripcion;
 
+    @Column(length = 80)
+    private String comuna;
+
     @Column(name = "fecha_registro", nullable = false)
     private LocalDateTime fechaRegistro;
 

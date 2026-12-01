@@ -35,6 +35,9 @@ class DenunciaServiceTest {
     @Mock
     private DenunciaRepository denunciaRepository;
 
+    @Mock
+    private DenunciaEventoPublisher eventoPublisher;
+
     @InjectMocks
     private DenunciaService denunciaService;
 
@@ -60,6 +63,7 @@ class DenunciaServiceTest {
         requestDTOMock.setRutAsegurado("19123456-7");
         requestDTOMock.setPatenteVehiculo("AB12CD");
         requestDTOMock.setDescripcion("Choque leve");
+        requestDTOMock.setComuna("Providencia");
         requestDTOMock.setFotografiasUrls(List.of("http://foto.com/1.jpg"));
     }
 
@@ -74,8 +78,10 @@ class DenunciaServiceTest {
         assertNotNull(response.getFechaRegistro());
         assertEquals(EstadoDenuncia.PENDIENTE_ASIGNACION, response.getEstado());
         assertEquals("19123456-7", response.getRutAsegurado());
+        assertEquals("Providencia", response.getComuna());
         assertEquals(1, response.getFotografiasUrls().size());
         verify(denunciaRepository, times(1)).save(any(Denuncia.class));
+        verify(eventoPublisher, times(1)).publicarDenunciaRegistrada(any(Denuncia.class));
     }
 
     @Test

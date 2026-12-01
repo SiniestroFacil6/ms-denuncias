@@ -12,6 +12,7 @@ public class DenunciaResponseDTO {
     private String rutAsegurado;
     private String patenteVehiculo;
     private String descripcion;
+    private String comuna;
     private EstadoDenuncia estado;
     private LocalDateTime fechaRegistro;
     private List<String> fotografiasUrls;

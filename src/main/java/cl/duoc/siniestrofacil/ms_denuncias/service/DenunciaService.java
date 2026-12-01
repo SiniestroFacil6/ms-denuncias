@@ -19,9 +19,11 @@ import java.util.UUID;
 public class DenunciaService {
 
     private final DenunciaRepository denunciaRepository;
+    private final DenunciaEventoPublisher eventoPublisher;
 
-    public DenunciaService(DenunciaRepository denunciaRepository) {
+    public DenunciaService(DenunciaRepository denunciaRepository, DenunciaEventoPublisher eventoPublisher) {
         this.denunciaRepository = denunciaRepository;
+        this.eventoPublisher = eventoPublisher;
     }
 
     public DenunciaResponseDTO registrarDenuncia(DenunciaRequestDTO requestDTO) {
@@ -29,6 +31,7 @@ public class DenunciaService {
         denuncia.setRutAsegurado(requestDTO.getRutAsegurado());
         denuncia.setPatenteVehiculo(requestDTO.getPatenteVehiculo());
         denuncia.setDescripcion(requestDTO.getDescripcion());
+        denuncia.setComuna(requestDTO.getComuna());
         denuncia.setFolio(UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         denuncia.setFechaRegistro(LocalDateTime.now());
         denuncia.setEstado(EstadoDenuncia.PENDIENTE_ASIGNACION);
@@ -44,7 +47,9 @@ public class DenunciaService {
             denuncia.setFotografias(fotos);
         }
 
-        return mapToDTO(denunciaRepository.save(denuncia));
+        Denuncia denunciaGuardada = denunciaRepository.save(denuncia);
+        eventoPublisher.publicarDenunciaRegistrada(denunciaGuardada);
+        return mapToDTO(denunciaGuardada);
     }
 
     public List<DenunciaResponseDTO> obtenerTodas() {
@@ -81,6 +86,7 @@ public class DenunciaService {
         dto.setRutAsegurado(denuncia.getRutAsegurado());
         dto.setPatenteVehiculo(denuncia.getPatenteVehiculo());
         dto.setDescripcion(denuncia.getDescripcion());
+        dto.setComuna(denuncia.getComuna());
         dto.setEstado(denuncia.getEstado());
         dto.setFechaRegistro(denuncia.getFechaRegistro());
 
