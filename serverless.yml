@@ -1,29 +1,54 @@
 service: ms-denuncias
 
+frameworkVersion: '3'
+
 provider:
   name: aws
   runtime: java21
   region: us-east-1
+  stage: ${opt:stage, 'dev'}
   memorySize: 3008
   timeout: 29
+  logRetentionInDays: 7
   iam:
     role: arn:aws:iam::${aws:accountId}:role/LabRole
-  environment:
-    SPRING_MAIN_LAZY_INITIALIZATION: "true"
-    JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 --add-opens=java.base/java.lang=ALL-UNNAMED"
-    SPRING_DATASOURCE_URL: "jdbc:h2:mem:db_denuncias;DB_CLOSE_DELAY=-1;MODE=MySQL"
-    SPRING_DATASOURCE_DRIVER_CLASS_NAME: "org.h2.Driver"
-    SPRING_DATASOURCE_USERNAME: "sa"
-    SPRING_DATASOURCE_PASSWORD: ""
-    SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: "org.hibernate.dialect.H2Dialect"
-    SPRING_JPA_HIBERNATE_DDL_AUTO: "update"
-    LOGGING_FILE_NAME: "/tmp/ms-denuncias.log"
+  tags:
+    Proyecto: SiniestroFacil
+    Microservicio: ms-denuncias
+  apiGateway:
+    apiKeys:
+      - name: siniestrofacil-denuncias-${sls:stage}
+        value: ${env:DENUNCIAS_API_KEY}
+    usagePlan:
+      quota:
+        limit: 5000
+        period: DAY
+      throttle:
+        burstLimit: 20
+        rateLimit: 10
 
 package:
-  artifact: target/ms-denuncias-0.0.1-SNAPSHOT-lambda.zip
+  artifact: target/ms-denuncias-lambda.zip
 
 functions:
   api:
-    handler: cl.duoc.siniestrofacil.ms_denuncias.StreamLambdaHandler::handleRequest
+    handler: cl.duoc.siniestrofacil.ms_denuncias.lambda.StreamLambdaHandler::handleRequest
+    description: ms-denuncias (Spring Boot) expuesto por API Gateway y productor de la cola de asignaciones
+    environment:
+      SPRING_PROFILES_ACTIVE: aws
+      SPRING_MAIN_LAZY_INITIALIZATION: "true"
+      JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+      DB_URL: ${env:DB_URL, 'jdbc:h2:mem:db_denuncias;MODE=MySQL;DB_CLOSE_DELAY=-1'}
+      DB_DRIVER: ${env:DB_DRIVER, 'org.h2.Driver'}
+      DB_USERNAME: ${env:DB_USERNAME, 'sa'}
+      DB_PASSWORD: ${env:DB_PASSWORD, ''}
+      SQS_COLA_URL: https://sqs.${aws:region}.amazonaws.com/${aws:accountId}/siniestrofacil-asignaciones-${sls:stage}
     events:
-      - httpApi: '*'
+      - http:
+          path: /
+          method: any
+          private: true
+      - http:
+          path: /{proxy+}
+          method: any
+          private: true
