@@ -1,161 +1,180 @@
 # ms-denuncias
 
-Microservicio del sistema **SiniestroFácil** encargado del registro y seguimiento de denuncias de siniestros automotrices. Genera un folio único por denuncia, gestiona su estado y almacena las fotografías asociadas (relación 1:N).
+Microservicio del sistema **SiniestroFácil** encargado del registro y seguimiento de denuncias de siniestros automotrices. Genera un folio único por denuncia, gestiona su estado, almacena las fotografías asociadas (relación 1:N) y publica el evento `DENUNCIA_REGISTRADA` en Amazon SQS para que la función serverless `asignarTaller` de **ms-talleres** asigne un taller de forma asíncrona.
+
+**Versión:** 2.0.0
+
+## Arquitectura
+
+```
+                 ┌───────────────────────── AWS ─────────────────────────┐
+Cliente ──x-api-key──► API Gateway (REST, plan de uso) ──► Lambda ms-denuncias ──► RDS MySQL / H2
+                                                               │
+                                                               ▼ DENUNCIA_REGISTRADA
+                                              SQS siniestrofacil-asignaciones-<stage> ──(3 fallos)──► DLQ
+                                                               │
+                                                               ▼
+                                             Lambda asignarTaller (ms-talleres) ──► API ms-talleres
+                 └────────────────────────────────────────────────────────┘
+```
+
+| Ambiente | Autenticación | Base de datos | Cola |
+|---|---|---|---|
+| Local / Docker / Swarm | JWT emitido por **ms-usuarios** (HMAC-SHA256, claim `roles`) | MySQL 8 | Deshabilitada (sin `SQS_COLA_URL`) |
+| AWS (perfil `aws`) | **API Gateway** con API key y plan de uso (10 req/s, ráfaga 20, 5000/día) | Amazon RDS o H2 en memoria | Amazon SQS + DLQ |
 
 ## Stack
 
-- Java 21
-- Spring Boot 4 (Web MVC, Data JPA, Validation, Security + OAuth2 Resource Server)
-- MySQL 8
-- Maven (wrapper incluido: `mvnw` / `mvnw.cmd`)
-- Lombok
-- springdoc-openapi (Swagger UI)
-- Docker
+Java 21 · Spring Boot 4 (Web MVC, Data JPA, Validation, Security, Actuator) · MySQL 8 · Maven · Lombok · springdoc-openapi · AWS SDK v2 (SQS) · aws-serverless-java-container · Docker · Serverless Framework 3 · GitHub Actions
 
-## Arquitectura interna
+## Estructura por capas
 
 ```
 src/main/java/cl/duoc/siniestrofacil/ms_denuncias
-├── config/        SecurityConfig (validación JWT), SwaggerConfig
-├── controller/    DenunciaController (endpoints REST)
-├── dto/           DenunciaRequestDTO, DenunciaResponseDTO
-├── model/         Denuncia (1) ──< Fotografia (N)
-├── repository/    DenunciaRepository (Spring Data JPA)
-└── service/       DenunciaService (lógica de negocio)
+├── config/       SecurityConfig (JWT), ApiGatewaySecurityConfig (perfil aws), SqsConfig, SwaggerConfig
+├── controller/   DenunciaController
+├── dto/          DenunciaRequestDTO, DenunciaResponseDTO, DenunciaRegistradaEvent, ErrorResponse
+├── exception/    GlobalExceptionHandler
+├── lambda/       StreamLambdaHandler (punto de entrada en AWS Lambda)
+├── model/        Denuncia (1) ──< Fotografia (N), EstadoDenuncia
+├── repository/   DenunciaRepository
+└── service/      DenunciaService, DenunciaEventoPublisher
 ```
 
-### Modelo de datos
+Estados de una denuncia: `PENDIENTE_ASIGNACION`, `ASIGNADA`, `EN_REPARACION`, `RECHAZADA`, `CERRADA`.
 
-| Tabla         | Campos principales                                                                 |
-|---------------|------------------------------------------------------------------------------------|
-| `denuncias`   | `id`, `folio` (único), `rut_asegurado`, `patente_vehiculo`, `descripcion`, `fecha_registro`, `estado` |
-| `fotografia`  | `id`, `url_imagen`, `denuncia_id` (FK → `denuncias.id`)                            |
+## Endpoints
 
-`Denuncia` usa `@OneToMany(mappedBy = "denuncia", cascade = ALL, orphanRemoval = true)` y `Fotografia` usa `@ManyToOne` + `@JoinColumn(name = "denuncia_id")`.
+Base: `/api/v1/denuncias`
 
-## Requisitos
+| Método | Ruta | Rol (local) | Respuesta |
+|---|---|---|---|
+| `POST` | `/` | autenticado | `201` denuncia creada y evento publicado |
+| `GET` | `/` | autenticado | `200` |
+| `GET` | `/{id}` | autenticado | `200` / `404` |
+| `PUT` | `/{id}/estado?nuevoEstado=ASIGNADA` | `ADMIN` | `200` / `400` / `404` |
+| `DELETE` | `/{id}` | `ADMIN` | `204` / `404` |
+| `GET` | `/actuator/health` | público | `200` |
+| `GET` | `/swagger-ui.html` | público | documentación OpenAPI |
 
-- JDK 21
-- MySQL 8 corriendo en `localhost:3307` (o Docker)
-- Git
+Ejemplo de registro:
+
+```json
+{
+  "rutAsegurado": "19123456-7",
+  "patenteVehiculo": "ABCD12",
+  "descripcion": "Choque por alcance en Av. Providencia",
+  "comuna": "Providencia",
+  "fotografiasUrls": ["https://ejemplo.cl/fotos/1.jpg"]
+}
+```
+
+Los errores responden con un formato uniforme:
+
+```json
+{
+  "timestamp": "2026-11-30T22:00:00",
+  "status": 404,
+  "error": "Not Found",
+  "mensaje": "Denuncia no encontrada con ID: 99",
+  "path": "/api/v1/denuncias/99"
+}
+```
+
+### Evento publicado en SQS
+
+```json
+{
+  "tipo": "DENUNCIA_REGISTRADA",
+  "folio": "A1B2C3D4",
+  "rutAsegurado": "19123456-7",
+  "patenteVehiculo": "ABCD12",
+  "descripcion": "Choque por alcance en Av. Providencia",
+  "comuna": "Providencia",
+  "fechaRegistro": "2026-11-30T22:00:00"
+}
+```
+
+Si la cola no responde, la denuncia igual queda registrada y el error se informa en el log.
 
 ## Configuración
 
-Las credenciales se leen desde variables de entorno, con valores por defecto para desarrollo local (`src/main/resources/application.properties`):
-
-| Variable      | Por defecto | Descripción               |
-|---------------|-------------|---------------------------|
-| `DB_HOST`     | `localhost` | Host de MySQL             |
-| `DB_PORT`     | `3307`      | Puerto de MySQL           |
-| `DB_USERNAME` | `root`      | Usuario de la BD          |
-| `DB_PASSWORD` | `root`      | Contraseña de la BD       |
-
-La base de datos `db_denuncias` se crea automáticamente (`createDatabaseIfNotExist=true`) y las tablas se generan con `spring.jpa.hibernate.ddl-auto=update`.
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `DB_HOST` / `DB_PORT` | `localhost` / `3307` | MySQL local |
+| `DB_USERNAME` / `DB_PASSWORD` | `root` / `root` | Credenciales MySQL |
+| `JWT_SECRET` | igual al de ms-usuarios | Validación de tokens |
+| `SQS_COLA_URL` | vacío | URL de la cola; vacío deshabilita la publicación |
+| `AWS_REGION` | `us-east-1` | Región de SQS |
+| `SPRING_PROFILES_ACTIVE` | — | `aws` en Lambda |
 
 ## Ejecución local
 
 ```bash
-# 1. Clonar
-git clone https://github.com/SiniestroFacil6/ms-denuncias.git
-cd ms-denuncias
-
-# 2. Levantar MySQL (si no lo tienes instalado)
 docker run -d --name mysql-denuncias -p 3307:3306 \
   -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=db_denuncias mysql:8.0
 
-# 3. Compilar y empaquetar
-./mvnw clean package          # Windows: mvnw.cmd clean package
-
-# 4. Ejecutar
-java -jar target/ms-denuncias-0.0.1-SNAPSHOT.jar
+./mvnw clean package
+java -jar target/ms-denuncias.jar
 ```
 
-El servicio queda disponible en `http://localhost:8081`.
+Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL.
 
-### Con Docker
+## Docker
 
 ```bash
 docker build -t ms-denuncias .
 docker run -p 8081:8081 -e DB_HOST=host.docker.internal -e DB_PORT=3307 ms-denuncias
 ```
 
-Para levantar el sistema completo (4 microservicios + 4 bases de datos) ver el repositorio `siniestrofacil-infra`.
+Imagen multi-etapa: compila con JDK 21, separa el jar en capas y ejecuta sobre JRE 21 Alpine con un usuario sin privilegios y `HEALTHCHECK` contra `/actuator/health`. El pipeline la publica en `ghcr.io/siniestrofacil6/ms-denuncias`.
 
-## Seguridad
+El despliegue del sistema completo en Docker Compose y Docker Swarm (réplicas, escalado, API Gateway nginx y Docker secrets) está en el repositorio [ms-talleres/swarm](https://github.com/SiniestroFacil6/ms-talleres/tree/main/swarm).
 
-Todos los endpoints requieren un token JWT en el header:
+## Pipeline CI/CD
 
-```
-Authorization: Bearer <token>
-```
+`.github/workflows/ci-cd.yml`
 
-El token lo emite **ms-usuarios** (`POST http://localhost:8082/usuarios/login`) y se valida con la misma clave `jwt.secret` (HMAC-SHA256). Los roles se leen desde el claim `roles`.
+| Etapa | Cuándo | Qué hace |
+|---|---|---|
+| 1. Integración continua | PR a `develop`/`main` y push a `main` | JUnit, empaquetado `.jar` + `.zip`, hadolint, build de la imagen, Trivy, publicación en GHCR (solo `main`) |
+| 2. Provisión cloud | push a `main` | Cola SQS + DLQ (`infra/aws/provisionar-sqs.sh`) y Amazon RDS opcional (`infra/aws/provisionar-rds.sh`) |
+| 3. Despliegue | push a `main` | Serverless Framework: Lambda + API Gateway REST con API key y plan de uso |
+| 4. Verificación | push a `main` | 403 sin API key, 200 con API key, registro de denuncia, flujo de extremo a extremo con ms-talleres y ráfaga de carga |
 
-## Endpoints
+También se puede ejecutar manualmente desde **Actions → Run workflow** después de renovar las credenciales.
 
-Base URL: `http://localhost:8081/api/v1/denuncias`
+### Secrets del repositorio
 
-| Método   | Ruta                              | Rol requerido | Descripción                    | Respuesta OK     |
-|----------|-----------------------------------|---------------|--------------------------------|------------------|
-| `POST`   | `/`                               | autenticado   | Registra una denuncia          | `201 Created`    |
-| `GET`    | `/`                               | autenticado   | Lista todas las denuncias      | `200 OK`         |
-| `GET`    | `/{id}`                           | autenticado   | Obtiene una denuncia por ID    | `200 OK` / `404` |
-| `PUT`    | `/{id}/estado?nuevoEstado=VALOR`  | `ADMIN`       | Actualiza el estado            | `200 OK`         |
-| `DELETE` | `/{id}`                           | `ADMIN`       | Elimina una denuncia           | `204 No Content` |
+| Secret | Obligatorio | Descripción |
+|---|---|---|
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Sí | Credenciales de AWS Academy (se renuevan en cada sesión del laboratorio) |
+| `DENUNCIAS_API_KEY` | Sí | API key del API Gateway de ms-denuncias (mínimo 20 caracteres) |
+| `DENUNCIAS_DB_PASSWORD` | No | Clave de Amazon RDS; sin ella la Lambda usa H2 en memoria |
+| `TALLERES_API_KEY` | No | Misma API key de ms-talleres; habilita la verificación de extremo a extremo |
 
-### Ejemplo: registrar denuncia
-
-```http
-POST /api/v1/denuncias
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{
-  "rutAsegurado": "19123456-7",
-  "patenteVehiculo": "AB12CD",
-  "descripcion": "Choque por alcance en Av. Providencia",
-  "fotografiasUrls": [
-    "https://ejemplo.cl/fotos/1.jpg",
-    "https://ejemplo.cl/fotos/2.jpg"
-  ]
-}
-```
-
-Respuesta `201 Created`:
-
-```json
-{
-  "folio": "A1B2C3D4",
-  "rutAsegurado": "19123456-7",
-  "patenteVehiculo": "AB12CD",
-  "descripcion": "Choque por alcance en Av. Providencia",
-  "estado": "PENDIENTE_ASIGNACION",
-  "fechaRegistro": "2026-11-05T17:30:00",
-  "fotografiasUrls": ["https://ejemplo.cl/fotos/1.jpg", "https://ejemplo.cl/fotos/2.jpg"]
-}
-```
-
-### Errores
-
-| Código | Caso                                             |
-|--------|--------------------------------------------------|
-| `400`  | Campos obligatorios vacíos (`@NotBlank`)         |
-| `401`  | Sin token o token inválido                       |
-| `403`  | Token válido pero sin rol `ADMIN`                |
-| `404`  | Denuncia no encontrada (`GET /{id}`)             |
-
-## Pruebas
+## Despliegue manual en AWS
 
 ```bash
-./mvnw test
+./mvnw -B package -Plambda -DskipTests
+bash infra/aws/provisionar-sqs.sh dev
+DENUNCIAS_API_KEY=<api-key> npx serverless@3.38.0 deploy --stage dev
 ```
 
-Incluye pruebas unitarias de `DenunciaService` con JUnit 5 y Mockito. La prueba `contextLoads` levanta el contexto completo, por lo que requiere MySQL disponible (paso 2 de la ejecución local).
+## Pruebas con Postman
 
-## Flujo de ramas
+En `postman/` están la colección `ms-denuncias.postman_collection.json` y tres ambientes:
 
-- `main`: versión estable, solo recibe merges desde `develop` vía Pull Request.
-- `develop`: integración de funcionalidades.
-- `feature/*`: desarrollo de cada funcionalidad, se integra a `develop` vía Pull Request.
+| Ambiente | `baseUrl` | Autenticación |
+|---|---|---|
+| `local` | `http://localhost:8081` | Login en ms-usuarios (`usuariosUrl`), guarda el token automáticamente |
+| `swarm` | `http://localhost:8000` (API Gateway nginx) | Igual que local |
+| `aws` | URL que entrega el pipeline | Completar `apiKey`; se envía como `x-api-key` |
 
-Los commits siguen el formato *Conventional Commits* (`feat:`, `fix:`, `docs:`, `test:`, `build:`, `chore:`).
+La colección registra una denuncia y reutiliza su `id` en las siguientes peticiones, e incluye los casos de error controlados (400, 401/403, 404).
+
+## Flujo de ramas y versiones
+
+- `feature/*` → PR a `develop` → PR `develop` → `main` (`release: ...`).
+- Commits con *Conventional Commits* (`feat`, `fix`, `build`, `ci`, `docs`, `test`, `refactor`, `chore`).
+- Versionado semántico: cada release en `main` lleva un tag `vMAJOR.MINOR.PATCH`.
