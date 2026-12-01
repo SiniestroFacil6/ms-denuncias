@@ -8,6 +8,7 @@ import cl.duoc.siniestrofacil.ms_denuncias.model.Fotografia;
 import cl.duoc.siniestrofacil.ms_denuncias.repository.DenunciaRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -52,6 +53,7 @@ public class DenunciaService {
         return mapToDTO(denunciaGuardada);
     }
 
+    @Transactional(readOnly = true)
     public List<DenunciaResponseDTO> obtenerTodas() {
         return denunciaRepository.findAll()
                 .stream()
@@ -59,16 +61,19 @@ public class DenunciaService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public DenunciaResponseDTO obtenerPorId(Long id) {
         return mapToDTO(buscarDenuncia(id));
     }
 
+    @Transactional
     public DenunciaResponseDTO actualizarEstado(Long id, EstadoDenuncia nuevoEstado) {
         Denuncia denuncia = buscarDenuncia(id);
         denuncia.setEstado(nuevoEstado);
         return mapToDTO(denunciaRepository.save(denuncia));
     }
 
+    @Transactional
     public void eliminarDenuncia(Long id) {
         denunciaRepository.delete(buscarDenuncia(id));
     }
