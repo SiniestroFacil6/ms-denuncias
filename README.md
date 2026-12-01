@@ -156,6 +156,7 @@ También se puede ejecutar manualmente desde **Actions → Run workflow** despu�
 |---|---|---|
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Sí | Credenciales de AWS Academy (se renuevan en cada sesión del laboratorio) |
 | `DENUNCIAS_API_KEY` | Sí | API key del API Gateway de ms-denuncias (mínimo 20 caracteres) |
+| `JWT_SECRET` | Sí | Clave HS256 compartida con ms-usuarios para validar los tokens (mínimo 32 caracteres); se entrega a la Lambda como variable de entorno |
 | `DENUNCIAS_DB_PASSWORD` | No | Clave de Amazon RDS; sin ella la Lambda usa H2 en memoria |
 | `TALLERES_API_KEY` | No | Misma API key de ms-talleres; habilita la verificación de extremo a extremo |
 
@@ -164,7 +165,7 @@ También se puede ejecutar manualmente desde **Actions → Run workflow** despu�
 ```bash
 ./mvnw -B package -Plambda -DskipTests
 bash infra/aws/provisionar-sqs.sh dev
-DENUNCIAS_API_KEY=<api-key> npx serverless@3.38.0 deploy --stage dev
+DENUNCIAS_API_KEY=<api-key> JWT_SECRET=<clave-jwt> npx serverless@3.38.0 deploy --stage dev
 ```
 
 ## Pruebas con Postman
