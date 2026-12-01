@@ -198,7 +198,7 @@ jobs:
           {
             echo "### ms-denuncias desplegado"
             echo "- API Gateway: \`$ENDPOINT\`"
-            echo "- Ejemplo: \`GET $ENDPOINT/api/v1/denuncias\` con header \`x-api-key\`"
+            echo "- Ejemplo: \`GET $ENDPOINT/api/v2/denuncias\` con header \`x-api-key\`"
             echo "- Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -220,7 +220,7 @@ jobs:
         env:
           ENDPOINT: ${{ needs.cd-deploy-aws.outputs.endpoint }}
         run: |
-          CODIGO=$(curl -s -o /dev/null -w '%{http_code}' "$ENDPOINT/api/v1/denuncias")
+          CODIGO=$(curl -s -o /dev/null -w '%{http_code}' "$ENDPOINT/api/v2/denuncias")
           echo "Sin x-api-key -> HTTP $CODIGO"
           test "$CODIGO" = "403"
 
@@ -231,7 +231,7 @@ jobs:
         run: |
           for intento in 1 2 3 4 5 6; do
             CODIGO=$(curl -s -o respuesta.json -w '%{http_code}' -H "x-api-key: $DENUNCIAS_API_KEY" \
-              "$ENDPOINT/api/v1/denuncias")
+              "$ENDPOINT/api/v2/denuncias")
             echo "Intento $intento -> HTTP $CODIGO"
             if [ "$CODIGO" = "200" ]; then cat respuesta.json; echo; exit 0; fi
             sleep 10
@@ -248,8 +248,8 @@ jobs:
             descripcion:"Prueba automatica del pipeline de ms-denuncias", comuna:"Providencia"}')
           CODIGO=$(curl -s -o denuncia.json -w '%{http_code}' -X POST \
             -H "x-api-key: $DENUNCIAS_API_KEY" -H "Content-Type: application/json" \
-            -d "$CUERPO" "$ENDPOINT/api/v1/denuncias")
-          echo "POST /api/v1/denuncias -> HTTP $CODIGO"
+            -d "$CUERPO" "$ENDPOINT/api/v2/denuncias")
+          echo "POST /api/v2/denuncias -> HTTP $CODIGO"
           cat denuncia.json; echo
           test "$CODIGO" = "201"
           FOLIO=$(jq -r '.folio' denuncia.json)
@@ -265,14 +265,14 @@ jobs:
           FOLIO: ${{ steps.registro.outputs.folio }}
         run: |
           CODIGO=$(curl -s -o detalle.json -w '%{http_code}' -H "x-api-key: $DENUNCIAS_API_KEY" \
-            "$ENDPOINT/api/v1/denuncias/$ID")
-          echo "GET /api/v1/denuncias/$ID -> HTTP $CODIGO"
+            "$ENDPOINT/api/v2/denuncias/$ID")
+          echo "GET /api/v2/denuncias/$ID -> HTTP $CODIGO"
           cat detalle.json; echo
           test "$CODIGO" = "200"
           test "$(jq -r '.folio' detalle.json)" = "$FOLIO"
           CODIGO=$(curl -s -o lista.json -w '%{http_code}' -H "x-api-key: $DENUNCIAS_API_KEY" \
-            "$ENDPOINT/api/v1/denuncias")
-          echo "GET /api/v1/denuncias -> HTTP $CODIGO"
+            "$ENDPOINT/api/v2/denuncias")
+          echo "GET /api/v2/denuncias -> HTTP $CODIGO"
           test "$CODIGO" = "200"
           echo "Denuncias registradas: $(jq length lista.json)"
           jq -e --arg folio "$FOLIO" 'any(.[]; .folio == $folio)' lista.json > /dev/null
@@ -306,7 +306,7 @@ jobs:
           DENUNCIAS_API_KEY: ${{ secrets.DENUNCIAS_API_KEY }}
         run: |
           seq 100 | xargs -P 10 -I{} curl -s -o /dev/null -w '%{http_code}\n' \
-            -H "x-api-key: $DENUNCIAS_API_KEY" "$ENDPOINT/api/v1/denuncias" \
+            -H "x-api-key: $DENUNCIAS_API_KEY" "$ENDPOINT/api/v2/denuncias" \
             | sort | uniq -c | tee resultado.txt
           {
             echo "### Prueba de carga (100 peticiones, 10 concurrentes)"

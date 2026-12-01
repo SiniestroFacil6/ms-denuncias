@@ -45,7 +45,7 @@ Estados de una denuncia: `PENDIENTE_ASIGNACION`, `ASIGNADA`, `EN_REPARACION`, `R
 
 ## Endpoints
 
-Base: `/api/v1/denuncias`
+Base: `/api/v2/denuncias`
 
 | Método | Ruta | Rol (local) | Respuesta |
 |---|---|---|---|
@@ -53,9 +53,15 @@ Base: `/api/v1/denuncias`
 | `GET` | `/` | autenticado | `200` |
 | `GET` | `/{id}` | autenticado | `200` / `404` |
 | `PUT` | `/{id}/estado?nuevoEstado=ASIGNADA` | `ADMIN` | `200` / `400` / `404` |
+| `GET` | `/folio/{folio}` | autenticado | `200` / `404` |
+| `PUT` | `/folio/{folio}/estado?nuevoEstado=RECHAZADA` | `ADMIN` | `200` / `400` / `404` |
 | `DELETE` | `/{id}` | `ADMIN` | `204` / `404` |
 | `GET` | `/actuator/health` | público | `200` |
 | `GET` | `/swagger-ui.html` | público | documentación OpenAPI |
+
+El `folio` es el identificador que comparten los servicios (viaja en el mensaje `DENUNCIA_REGISTRADA`); el `id` es interno de la base de datos. Los endpoints por folio permiten que la Lambda `asignarTaller` marque la denuncia como `ASIGNADA` o `RECHAZADA` según la vigencia de la póliza. El folio no distingue mayúsculas de minúsculas.
+
+Desde la versión 2.1.0 la base de la API es `/api/v2/denuncias` (antes `/api/v1/denuncias`).
 
 Ejemplo de registro:
 
@@ -77,7 +83,7 @@ Los errores responden con un formato uniforme:
   "status": 404,
   "error": "Not Found",
   "mensaje": "Denuncia no encontrada con ID: 99",
-  "path": "/api/v1/denuncias/99"
+  "path": "/api/v2/denuncias/99"
 }
 ```
 
@@ -171,7 +177,7 @@ En `postman/` están la colección `ms-denuncias.postman_collection.json` y tres
 | `swarm` | `http://localhost:8000` (API Gateway nginx) | Igual que local |
 | `aws` | URL que entrega el pipeline | Completar `apiKey`; se envía como `x-api-key` |
 
-La colección registra una denuncia y reutiliza su `id` en las siguientes peticiones, e incluye los casos de error controlados (400, 401/403, 404).
+La colección registra una denuncia y reutiliza su `id` y su `folio` en las siguientes peticiones, e incluye los casos de error controlados (400, 401/403, 404).
 
 ## Flujo de ramas y versiones
 

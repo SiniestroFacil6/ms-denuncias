@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class DenunciaControllerTest {
 
-    private static final String URL = "/api/v1/denuncias";
+    private static final String URL = "/api/v2/denuncias";
 
     @Mock
     private DenunciaService denunciaService;

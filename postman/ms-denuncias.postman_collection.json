@@ -99,13 +99,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias",
+              "raw": "{{baseUrl}}/api/v2/denuncias",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias"
               ]
             },
@@ -151,13 +151,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias",
+              "raw": "{{baseUrl}}/api/v2/denuncias",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias"
               ]
             }
@@ -187,13 +187,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/{{denunciaId}}",
+              "raw": "{{baseUrl}}/api/v2/denuncias/{{denunciaId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "{{denunciaId}}"
               ]
@@ -227,13 +227,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/{{denunciaId}}/estado?nuevoEstado=ASIGNADA",
+              "raw": "{{baseUrl}}/api/v2/denuncias/{{denunciaId}}/estado?nuevoEstado=ASIGNADA",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "{{denunciaId}}",
                 "estado"
@@ -271,13 +271,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/folio/{{folio}}",
+              "raw": "{{baseUrl}}/api/v2/denuncias/folio/{{folio}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "folio",
                 "{{folio}}"
@@ -312,13 +312,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/folio/{{folio}}/estado?nuevoEstado=RECHAZADA",
+              "raw": "{{baseUrl}}/api/v2/denuncias/folio/{{folio}}/estado?nuevoEstado=RECHAZADA",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "folio",
                 "{{folio}}",
@@ -360,13 +360,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/{{denunciaId}}",
+              "raw": "{{baseUrl}}/api/v2/denuncias/{{denunciaId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "{{denunciaId}}"
               ]
@@ -402,13 +402,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/999999",
+              "raw": "{{baseUrl}}/api/v2/denuncias/999999",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "999999"
               ]
@@ -439,13 +439,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/folio/ZZZZ9999",
+              "raw": "{{baseUrl}}/api/v2/denuncias/folio/ZZZZ9999",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "folio",
                 "ZZZZ9999"
@@ -477,13 +477,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias",
+              "raw": "{{baseUrl}}/api/v2/denuncias",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias"
               ]
             },
@@ -522,13 +522,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias/{{denunciaId}}/estado?nuevoEstado=EN_REVISION",
+              "raw": "{{baseUrl}}/api/v2/denuncias/{{denunciaId}}/estado?nuevoEstado=EN_REVISION",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias",
                 "{{denunciaId}}",
                 "estado"
@@ -566,13 +566,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/denuncias",
+              "raw": "{{baseUrl}}/api/v2/denuncias",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "v1",
+                "v2",
                 "denuncias"
               ]
             },

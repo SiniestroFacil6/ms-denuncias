@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class DenunciaIntegracionTest {
 
-    private static final String URL = "/api/v1/denuncias";
+    private static final String URL = "/api/v2/denuncias";
 
     @Autowired
     private MockMvc mockMvc;
