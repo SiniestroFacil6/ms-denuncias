@@ -1,27 +1,34 @@
 # ms-denuncias
 
-Microservicio del sistema **SiniestroFácil** encargado del registro y seguimiento de denuncias de siniestros automotrices. Genera un folio único por denuncia, gestiona su estado, almacena las fotografías asociadas (relación 1:N) y publica el evento `DENUNCIA_REGISTRADA` en Amazon SQS para que la función serverless `asignarTaller` de **ms-talleres** asigne un taller de forma asíncrona.
+Microservicio del sistema **SiniestroFácil** encargado del registro y seguimiento de denuncias de siniestros automotrices. Genera un folio único por denuncia, gestiona su estado, almacena las fotografías asociadas (relación 1:N) y publica el evento `DENUNCIA_REGISTRADA` en Amazon SQS para que la función serverless `asignarTaller` de **ms-talleres** asigne un taller de forma asíncrona. Cuando la asignación termina, la misma función informa el resultado a este servicio por folio (`ASIGNADA` o `RECHAZADA`).
 
 **Versión:** 2.1.0
 
 ## Arquitectura
 
 ```
-                 ┌───────────────────────── AWS ─────────────────────────┐
-Cliente ──x-api-key──► API Gateway (REST, plan de uso) ──► Lambda ms-denuncias ──► RDS MySQL / H2
-                                                               │
-                                                               ▼ DENUNCIA_REGISTRADA
-                                              SQS siniestrofacil-asignaciones-<stage> ──(3 fallos)──► DLQ
-                                                               │
-                                                               ▼
-                                             Lambda asignarTaller (ms-talleres) ──► API ms-talleres
-                 └────────────────────────────────────────────────────────┘
+                 ┌──────────────────────────────── AWS ────────────────────────────────┐
+Cliente ──x-api-key──► API Gateway ms-denuncias ──► Lambda ms-denuncias ──► RDS MySQL / H2
+                              ▲                            │
+                              │                            ▼ DENUNCIA_REGISTRADA
+                              │            SQS siniestrofacil-asignaciones-<stage> ──(3 fallos)──► DLQ
+                              │                            │
+                              │                            ▼
+                              │              Lambda asignarTaller (ms-talleres)
+                              │                            │
+                              │                            ▼
+                              │              API ms-talleres ──► API ms-polizas (vigencia de la póliza)
+                              │                            │
+                              └─ PUT /folio/{folio}/estado ┘  ASIGNADA (póliza vigente) / RECHAZADA (sin póliza)
+                 └─────────────────────────────────────────────────────────────────────┘
 ```
+
+ms-denuncias no llama a ningún otro servicio: registra, publica en la cola y expone el cambio de estado. Si ms-talleres o ms-polizas no están disponibles, la denuncia igual queda registrada en `PENDIENTE_ASIGNACION`; SQS reintenta el mensaje y, tras tres fallos técnicos, lo deja en la DLQ. Una póliza no vigente no es un fallo técnico: la denuncia pasa a `RECHAZADA` y el mensaje no va a la DLQ.
 
 | Ambiente | Autenticación | Base de datos | Cola |
 |---|---|---|---|
 | Local / Docker / Swarm | JWT emitido por **ms-usuarios** (HMAC-SHA256, claim `roles`) | MySQL 8 | Deshabilitada (sin `SQS_COLA_URL`) |
-| AWS (perfil `aws`) | **API Gateway** con API key y plan de uso (10 req/s, ráfaga 20, 5000/día) | Amazon RDS o H2 en memoria | Amazon SQS + DLQ |
+| AWS (perfil `aws`) | **API Gateway** con API key y plan de uso (10 req/s, ráfaga 20, 5000/día); la Lambda recibe `JWT_SECRET`, pero en este perfil la protección es la API key | Amazon RDS o H2 en memoria | Amazon SQS + DLQ |
 
 ## Stack
 
@@ -136,8 +143,8 @@ Las pruebas usan H2 en memoria, por lo que `./mvnw test` no necesita MySQL. Cubr
 ## Docker
 
 ```bash
-docker build -t ms-denuncias .
-docker run -p 8081:8081 --env-file .env ms-denuncias
+docker build -t ms-denuncias:2.1.0 -t ms-denuncias:latest .
+docker run -p 8081:8081 --env-file .env ms-denuncias:2.1.0
 ```
 
 Con los valores de `.env.example`, el contenedor se conecta al MySQL publicado en el puerto 3307 del equipo (`host.docker.internal`).
@@ -155,9 +162,11 @@ El despliegue del sistema completo en Docker Compose y Docker Swarm (réplicas, 
 | 1. Integración continua | PR a `develop`/`main` y push a `main` | JUnit, empaquetado `.jar` + `.zip`, hadolint, build de la imagen, Trivy, publicación en GHCR (solo `main`) |
 | 2. Provisión cloud | push a `main` | Cola SQS + DLQ (`infra/aws/provisionar-sqs.sh`) y Amazon RDS opcional (`infra/aws/provisionar-rds.sh`) |
 | 3. Despliegue | push a `main` | Serverless Framework: Lambda + API Gateway REST con API key y plan de uso |
-| 4. Verificación | push a `main` | 403 sin API key, 200 con API key, registro y consulta de denuncia, flujo de extremo a extremo con ms-talleres y ráfaga de carga sin respuestas 5xx |
+| 4. Verificación | push a `main` | 403 sin API key, 200 con API key, registro y consulta de denuncia, flujo de extremo a extremo con ms-talleres y ráfaga de carga (100 peticiones, 10 concurrentes) sin respuestas 5xx; las respuestas 429 del plan de uso son esperadas |
 
-También se puede ejecutar manualmente desde **Actions → Run workflow** después de renovar las credenciales.
+También se puede ejecutar manualmente desde **Actions → Run workflow** (o `gh workflow run ci-cd.yml --ref main`) después de renovar las credenciales, sin un nuevo release.
+
+En una cuenta recién usada, la API key del API Gateway puede tardar unos minutos en activarse y la primera verificación responde 403 con API key. Basta repetir solo ese job: `gh run rerun <id> --failed`.
 
 ### Secrets del repositorio
 
@@ -168,6 +177,18 @@ También se puede ejecutar manualmente desde **Actions → Run workflow** despu�
 | `JWT_SECRET` | Sí | Clave HS256 compartida con ms-usuarios para validar los tokens (mínimo 32 caracteres); se entrega a la Lambda como variable de entorno |
 | `DENUNCIAS_DB_PASSWORD` | No | Clave de Amazon RDS; sin ella la Lambda usa H2 en memoria |
 | `TALLERES_API_KEY` | No | Misma API key de ms-talleres; habilita la verificación de extremo a extremo |
+
+## Sistema completo en AWS
+
+Los cuatro microservicios se despliegan en la **misma cuenta** de AWS Academy. ms-denuncias y ms-talleres crean la misma cola `siniestrofacil-asignaciones-<stage>` (los scripts son idempotentes) y la URL de la cola se arma con el ID de la cuenta, así que en una misma cuenta productor y consumidor se conectan sin configuración extra.
+
+Orden de despliegue en una cuenta nueva (con los secrets `AWS_*` de esa cuenta cargados en los cuatro repositorios):
+
+1. **ms-usuarios** y **ms-polizas**, en paralelo.
+2. **ms-denuncias**. La verificación de extremo a extremo se omite porque ms-talleres aún no existe.
+3. En ms-talleres, cargar los secrets `POLIZAS_API_URL` / `POLIZAS_API_KEY` y `DENUNCIAS_API_URL` / `DENUNCIAS_API_KEY` (URL del API Gateway de ms-denuncias que entrega el paso 2 y el mismo valor del secret `DENUNCIAS_API_KEY` de este repositorio).
+4. **ms-talleres**.
+5. Repetir la verificación de ms-denuncias (`gh run rerun <id> --failed`): ahora encuentra el stack `ms-talleres-dev`, registra una denuncia y espera la asignación del taller.
 
 ## Despliegue manual en AWS
 
@@ -183,7 +204,7 @@ En `postman/` están la colección `ms-denuncias.postman_collection.json` y tres
 
 | Ambiente | `baseUrl` | Autenticación |
 |---|---|---|
-| `local` | `http://localhost:8081` | Login en ms-usuarios (`usuariosUrl`), guarda el token automáticamente |
+| `local` | `http://localhost:8081` | Login en ms-usuarios (`POST {{usuariosUrl}}/api/v2/usuarios/login`); guarda el `token` de la respuesta JSON automáticamente |
 | `swarm` | `http://localhost:8000` (API Gateway nginx) | Igual que local |
 | `aws` | URL que entrega el pipeline | Completar `apiKey`; se envía como `x-api-key` |
 
